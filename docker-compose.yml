@@ -1,0 +1,57 @@
+# 校喵守护 · 一键部署（MySQL + SpringBoot 后端）
+# 使用：docker compose up -d --build
+# 生产部署时通过微信小程序后台配置 https 域名 + Nginx 反向代理（见 deploy/nginx.conf）
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: xiaomiao-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root123456
+      MYSQL_DATABASE: xiaomiao
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql_data:/var/lib/mysql
+    ports:
+      - "3307:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot123456"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: ./server
+    container_name: xiaomiao-app
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/xiaomiao?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      DB_USER: root
+      DB_PASS: root123456
+      UPLOAD_DIR: /data/uploads
+      # UPLOAD_DOMAIN 留空时，后端按上传请求的 Host 动态生成图片 URL：
+      # 开发者工具 → http://127.0.0.1:8080，真机 → http://<局域网IP>:8080，
+      # 因此真机不需要额外配置即可显示图片。生产再显式指定 https 域名。
+      # ⚠️ 生产环境务必修改以下配置：
+      # UPLOAD_DOMAIN: https://api.your-domain.com
+      # UPLOAD_MODE: cos            # 配合 COS_* 环境变量
+      # WX_DEV_MODE: "false"        # 关闭开发模式，接入真实微信服务
+      # WX_APPID: 你的小程序appid
+      # WX_SECRET: 你的小程序secret
+      # JWT_SECRET: 换成强随机字符串
+      # WX_TMPL_REVIEW / WX_TMPL_RESCUE: 订阅消息模板 ID
+    volumes:
+      - upload_data:/data/uploads
+    ports:
+      - "8080:8080"
+
+volumes:
+  mysql_data:
+  upload_data:
